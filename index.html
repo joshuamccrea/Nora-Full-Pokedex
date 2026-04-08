@@ -1,0 +1,1282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nora's Pokédex</title>
+
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Press+Start+2P&display=swap');
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Orbitron', sans-serif; }
+
+        body {
+            background: #cc0000;
+            min-height: 100vh;
+            padding-bottom: 40px;
+        }
+
+        /* ── Header ──────────────────────────────────────────── */
+        .header {
+            background: #8b0000;
+            border-bottom: 8px solid #000;
+            padding: 16px 30px 14px;
+            position: sticky;
+            top: 0;
+            z-index: 200;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .header-top {
+            display: flex;
+            align-items: center;
+            width: 100%;
+            max-width: 1400px;
+            gap: 16px;
+        }
+
+        .pokeball-lens {
+            width: 64px;
+            height: 64px;
+            flex-shrink: 0;
+            background: radial-gradient(circle at 30% 30%, #4db8ff, #0066cc);
+            border-radius: 50%;
+            border: 6px solid #fff;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5), inset -5px -5px 15px rgba(0,0,0,0.3);
+        }
+
+        h1 {
+            flex: 1;
+            text-align: center;
+            font-family: 'Press Start 2P', cursive;
+            font-size: 28px;
+            color: #fff;
+            text-shadow: 4px 4px 0 #000;
+            letter-spacing: 2px;
+        }
+
+        .seen-counter {
+            flex-shrink: 0;
+            font-family: 'Press Start 2P', cursive;
+            font-size: 10px;
+            color: #4db8ff;
+            text-shadow: 1px 1px 0 #000;
+            text-align: right;
+            line-height: 1.8;
+        }
+
+        /* ── Controls ───────────────────────────────────────── */
+        .controls {
+            width: 100%;
+            max-width: 1400px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .search-row {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        #searchInput {
+            flex: 1;
+            padding: 10px 18px;
+            border-radius: 999px;
+            border: 3px solid #000;
+            background: #1a1a1a;
+            color: #4db8ff;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 14px;
+            outline: none;
+            box-shadow: inset 0 2px 8px rgba(0,0,0,0.5);
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        #searchInput::placeholder { color: #444; }
+
+        #searchInput:focus {
+            border-color: #4db8ff;
+            box-shadow: 0 0 12px rgba(77,184,255,0.3), inset 0 2px 8px rgba(0,0,0,0.5);
+        }
+
+        .clear-btn {
+            padding: 10px 18px;
+            border-radius: 999px;
+            border: 3px solid #000;
+            background: #333;
+            color: #4db8ff;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background 0.2s;
+            white-space: nowrap;
+        }
+
+        .clear-btn:hover { background: #444; }
+
+        .gen-filters {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .gen-btn {
+            padding: 6px 12px;
+            border-radius: 8px;
+            border: 3px solid #333;
+            background: #1a1a1a;
+            color: #666;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 10px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .gen-btn:hover { color: #4db8ff; border-color: #4db8ff; }
+
+        .gen-btn.active {
+            background: #4db8ff;
+            color: #000;
+            border-color: #000;
+        }
+
+        /* ── Grid ────────────────────────────────────────────── */
+        .pokemon-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+            gap: 20px;
+            max-width: 1400px;
+            margin: 30px auto;
+            padding: 0 20px;
+            position: relative;
+            z-index: 10;
+        }
+
+        /* ── Cards ───────────────────────────────────────────── */
+        .pokemon-card {
+            background: linear-gradient(to bottom, #1a1a1a 0%, #0d0d0d 100%);
+            border-radius: 12px;
+            padding: 16px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: inset 0 2px 4px rgba(255,255,255,0.1), 0 8px 16px rgba(0,0,0,0.5);
+            border: 3px solid #333;
+            position: relative;
+        }
+
+        .pokemon-card::before {
+            content: '';
+            position: absolute;
+            top: 8px; left: 8px; right: 8px; bottom: 8px;
+            background: #2a2a2a;
+            border-radius: 6px;
+            z-index: 0;
+        }
+
+        .pokemon-card:hover {
+            transform: translateY(-12px) rotate(-2deg) scale(1.1);
+            box-shadow: 0 16px 32px rgba(0,0,0,0.4);
+        }
+
+        .pokemon-card:active { transform: scale(0.95); }
+
+        .pokemon-card.seen {
+            border-color: #4db8ff;
+        }
+
+        .pokemon-card.seen::after {
+            content: '✓';
+            position: absolute;
+            top: 5px; right: 8px;
+            color: #4db8ff;
+            font-size: 14px;
+            font-weight: 900;
+            z-index: 2;
+        }
+
+        .pokemon-card.favorite {
+            border-color: #FFD700;
+        }
+
+        .pokemon-card.favorite.seen {
+            border-color: #4db8ff;
+        }
+
+        .pokemon-card img {
+            width: 96px;
+            height: 96px;
+            image-rendering: pixelated;
+            image-rendering: -moz-crisp-edges;
+            image-rendering: crisp-edges;
+            object-fit: contain;
+            position: relative;
+            z-index: 1;
+            filter: brightness(1.1);
+        }
+
+        .pokemon-number {
+            font-size: 9px;
+            color: #555;
+            position: relative;
+            z-index: 1;
+            margin-bottom: 2px;
+        }
+
+        .pokemon-name {
+            font-size: 13px;
+            font-weight: 700;
+            color: #4db8ff;
+            margin-top: 6px;
+            position: relative;
+            z-index: 1;
+            text-shadow: 0 0 5px rgba(77,184,255,0.5);
+            line-height: 1.3;
+        }
+
+        .no-results {
+            grid-column: 1 / -1;
+            text-align: center;
+            color: #555;
+            font-family: 'Press Start 2P', cursive;
+            font-size: 14px;
+            padding: 80px 20px;
+        }
+
+        /* ── Loading Overlay ──────────────────────────────────── */
+        #loadingOverlay {
+            position: fixed;
+            inset: 0;
+            background: #8b0000;
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 24px;
+        }
+
+        .loading-title {
+            font-family: 'Press Start 2P', cursive;
+            font-size: 22px;
+            color: #fff;
+            text-shadow: 4px 4px 0 #000;
+            text-align: center;
+            padding: 0 20px;
+        }
+
+        .pokeball-spinner {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            background: linear-gradient(180deg, #cc0000 50%, #fff 50%);
+            border: 6px solid #000;
+            animation: spin 0.8s linear infinite;
+            position: relative;
+            box-shadow: 0 0 30px rgba(0,0,0,0.5);
+        }
+
+        .pokeball-spinner::before {
+            content: '';
+            position: absolute;
+            top: 50%; left: 0; right: 0;
+            height: 6px;
+            background: #000;
+            transform: translateY(-50%);
+        }
+
+        .pokeball-spinner::after {
+            content: '';
+            position: absolute;
+            top: 50%; left: 50%;
+            width: 22px; height: 22px;
+            background: #fff;
+            border: 5px solid #000;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .progress-container {
+            width: 320px;
+            max-width: 80vw;
+            background: #1a1a1a;
+            border-radius: 999px;
+            height: 16px;
+            border: 3px solid #000;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #4db8ff, #0066cc);
+            border-radius: 999px;
+            width: 0%;
+            transition: width 0.3s ease;
+        }
+
+        #progressText {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 12px;
+            color: #4db8ff;
+        }
+
+        /* ── Modal ───────────────────────────────────────────── */
+        .modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.85);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal.active {
+            display: flex;
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        @keyframes bounceIn {
+            0% { transform: scale(0); opacity: 0; }
+            55% { transform: scale(1.08); }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+        }
+
+        .modal-content {
+            background: linear-gradient(to bottom, #1a1a1a 0%, #0d0d0d 100%);
+            border-radius: 20px;
+            border: 6px solid #333;
+            padding: 28px 25px 25px;
+            max-width: 680px;
+            width: 96vw;
+            max-height: 94vh;
+            overflow-y: auto;
+            overflow-x: hidden;
+            position: relative;
+            animation: bounceIn 0.4s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+            box-shadow: inset 0 2px 4px rgba(255,255,255,0.07), 0 20px 50px rgba(0,0,0,0.9);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .modal-content::-webkit-scrollbar { width: 10px; }
+        .modal-content::-webkit-scrollbar-track { background: #0d0d0d; border-radius: 10px; }
+        .modal-content::-webkit-scrollbar-thumb { background: #4db8ff; border-radius: 10px; }
+        .modal-content::-webkit-scrollbar-thumb:hover { background: #6dc8ff; }
+
+        .close-btn {
+            position: absolute;
+            top: 14px; right: 14px;
+            font-size: 30px;
+            cursor: pointer;
+            background: #cc0000;
+            color: white;
+            width: 44px; height: 44px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 3px solid #000;
+            font-weight: 900;
+            transition: all 0.2s;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.5);
+            z-index: 10;
+            line-height: 1;
+        }
+
+        .close-btn:hover { background: #ff0000; transform: scale(1.1); }
+
+        /* Favorite star — top left of modal */
+        .favorite-btn {
+            position: absolute;
+            top: 14px; left: 14px;
+            width: 48px; height: 48px;
+            background: transparent;
+            border: none;
+            font-size: 38px;
+            color: #555;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+            filter: drop-shadow(0 0 3px rgba(0,0,0,0.5));
+        }
+
+        .favorite-btn.active {
+            color: #FFD700;
+            filter: drop-shadow(0 0 8px rgba(255,215,0,0.8));
+        }
+
+        .favorite-btn:hover { transform: scale(1.2) rotate(15deg); }
+
+        .modal-pokemon-img {
+            width: 160px; height: 160px;
+            margin: 0 auto 12px;
+            display: block;
+            image-rendering: pixelated;
+            object-fit: contain;
+            animation: float 3s ease-in-out infinite;
+        }
+
+        .modal-number {
+            text-align: center;
+            color: #555;
+            font-size: 12px;
+            margin-bottom: 4px;
+        }
+
+        .modal-name {
+            font-size: 34px;
+            font-weight: 900;
+            text-align: center;
+            color: #4db8ff;
+            margin-bottom: 12px;
+            text-shadow: 0 0 10px rgba(77,184,255,0.5), 2px 2px 4px #000;
+        }
+
+        .types-container {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 14px;
+        }
+
+        .type-badge {
+            padding: 7px 18px;
+            border-radius: 999px;
+            font-weight: 900;
+            font-size: 14px;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+        }
+
+        /* Seen checkbox row */
+        .seen-checkbox-container {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            margin: 8px 0 16px;
+            padding: 12px;
+            background: #1a1a1a;
+            border: 2px solid #444;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.2s;
+            flex-shrink: 0;
+        }
+
+        .seen-checkbox-container:hover {
+            background: #252525;
+            border-color: #4db8ff;
+        }
+
+        .seen-checkbox {
+            width: 28px; height: 28px;
+            border: 3px solid #4db8ff;
+            border-radius: 5px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #0d0d0d;
+            transition: all 0.2s;
+        }
+
+        .seen-checkbox.checked {
+            background: #4db8ff;
+            box-shadow: 0 0 15px rgba(77,184,255,0.5);
+        }
+
+        .seen-checkbox.checked::after {
+            content: '✓';
+            color: #000;
+            font-size: 20px;
+            font-weight: 900;
+        }
+
+        .seen-label {
+            color: #4db8ff;
+            font-size: 16px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        /* Modal detail sections */
+        .modal-section {
+            background: #2a2a2a;
+            border-radius: 12px;
+            padding: 16px;
+            border: 2px solid #444;
+            margin-top: 14px;
+            box-shadow: inset 0 2px 8px rgba(0,0,0,0.5);
+        }
+
+        .section-title {
+            font-size: 18px;
+            font-weight: 900;
+            text-align: center;
+            margin-bottom: 14px;
+            color: #4db8ff;
+            text-shadow: 0 0 8px rgba(77,184,255,0.5);
+        }
+
+        /* Description */
+        .pokemon-description {
+            background: #1a1a1a;
+            border: 2px solid #444;
+            border-radius: 10px;
+            padding: 14px;
+        }
+
+        .pokemon-description p {
+            color: #4db8ff;
+            font-size: 14px;
+            line-height: 1.7;
+            text-align: center;
+            letter-spacing: 0.5px;
+        }
+
+        /* Base stats */
+        .stats-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .stat-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .stat-name {
+            color: #888;
+            font-size: 9px;
+            width: 70px;
+            flex-shrink: 0;
+            text-transform: uppercase;
+        }
+
+        .stat-value {
+            color: #4db8ff;
+            font-size: 12px;
+            font-weight: 700;
+            width: 32px;
+            flex-shrink: 0;
+            text-align: right;
+        }
+
+        .stat-bar-bg {
+            flex: 1;
+            background: #1a1a1a;
+            border-radius: 999px;
+            height: 8px;
+            overflow: hidden;
+        }
+
+        .stat-bar-fill {
+            height: 100%;
+            border-radius: 999px;
+            transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        /* Evolution chain */
+        .evolution-chain {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .evolution-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            align-items: center;
+        }
+
+        .evolution-stage {
+            text-align: center;
+            background: #1a1a1a;
+            border-radius: 10px;
+            padding: 10px 12px;
+            cursor: pointer;
+            transition: all 0.3s;
+            border: 2px solid #333;
+            position: relative;
+        }
+
+        .evolution-stage:hover {
+            background: #252525;
+            border-color: #4db8ff;
+            transform: translateY(-5px) scale(1.05);
+            box-shadow: 0 8px 16px rgba(77,184,255,0.3);
+        }
+
+        .evolution-stage.seen {
+            border: 3px solid #00ff00;
+            box-shadow: 0 0 15px rgba(0,255,0,0.5);
+        }
+
+        .evolution-stage.seen::after {
+            content: '✓';
+            position: absolute;
+            top: 4px; right: 4px;
+            background: #00ff00;
+            color: #000;
+            width: 18px; height: 18px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 900;
+            font-size: 12px;
+            box-shadow: 0 0 8px rgba(0,255,0,0.8);
+        }
+
+        .evolution-stage img {
+            width: 75px; height: 75px;
+            image-rendering: pixelated;
+            object-fit: contain;
+        }
+
+        .evolution-stage-name {
+            font-size: 12px;
+            font-weight: 700;
+            margin-top: 6px;
+            color: #4db8ff;
+        }
+
+        .evolution-arrow {
+            font-size: 28px;
+            font-weight: 900;
+            color: #4db8ff;
+        }
+
+        .modal-loading {
+            text-align: center;
+            color: #4db8ff;
+            font-size: 12px;
+            padding: 24px;
+        }
+
+        /* ── Responsive ──────────────────────────────────────── */
+        @media (max-width: 600px) {
+            h1 { font-size: 16px; }
+            .pokeball-lens { width: 48px; height: 48px; }
+            .gen-btn { font-size: 8px; padding: 5px 8px; }
+            .modal-name { font-size: 24px; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Loading Overlay -->
+    <div id="loadingOverlay">
+        <div class="loading-title">Nora's Pokédex</div>
+        <div class="pokeball-spinner"></div>
+        <div class="progress-container">
+            <div class="progress-fill" id="progressFill"></div>
+        </div>
+        <div id="progressText">Starting up...</div>
+    </div>
+
+    <!-- Header -->
+    <div class="header">
+        <div class="header-top">
+            <div class="pokeball-lens"></div>
+            <h1>Nora's Pokédex</h1>
+            <div class="seen-counter" id="seenCounter">0 / 1025<br>seen</div>
+        </div>
+        <div class="controls">
+            <div class="search-row">
+                <input type="text" id="searchInput" placeholder="Search by name or number…" autocomplete="off" spellcheck="false" />
+                <button class="clear-btn" onclick="clearSearch()">Clear</button>
+            </div>
+            <div class="gen-filters" id="genFilters"></div>
+        </div>
+    </div>
+
+    <!-- Pokémon Grid -->
+    <div class="pokemon-grid" id="pokemonGrid"></div>
+
+    <!-- Detail Modal -->
+    <div class="modal" id="modal" onclick="handleModalBackdrop(event)">
+        <div class="modal-content" id="modalContent">
+            <button class="close-btn" onclick="closeModal()">×</button>
+            <button class="favorite-btn" id="favBtn" onclick="toggleFavorite()">☆</button>
+
+            <img class="modal-pokemon-img" id="modalImg" src="" alt="" />
+            <div class="modal-number" id="modalNumber"></div>
+            <div class="modal-name" id="modalName"></div>
+            <div class="types-container" id="modalTypes"></div>
+
+            <div class="seen-checkbox-container" onclick="toggleSeen()">
+                <div class="seen-checkbox" id="seenCheckbox"></div>
+                <div class="seen-label" id="seenLabel">Mark as Seen</div>
+            </div>
+
+            <div id="modalDetails">
+                <div class="modal-loading">Loading…</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ============================================================
+        //  FIREBASE SETUP
+        //  1. Go to https://console.firebase.google.com
+        //  2. Create a new project (e.g. "noras-pokedex")
+        //  3. Add a Web App → copy the config object below
+        //  4. Go to Build → Realtime Database → Create database
+        //     (choose "Start in test mode")
+        //  5. Replace the placeholder values below with your real ones
+        // ============================================================
+        const firebaseConfig = {
+            apiKey:            "YOUR_API_KEY",
+            authDomain:        "YOUR_PROJECT.firebaseapp.com",
+            databaseURL:       "https://YOUR_PROJECT-default-rtdb.firebaseio.com",
+            projectId:         "YOUR_PROJECT",
+            storageBucket:     "YOUR_PROJECT.firebasestorage.app",
+            messagingSenderId: "YOUR_SENDER_ID",
+            appId:             "YOUR_APP_ID"
+        };
+
+        // ── Constants ─────────────────────────────────────────────
+        const CACHE_KEY     = 'noraPokemonData_v3';
+        const CACHE_EXPIRY  = 7 * 24 * 60 * 60 * 1000; // 7 days
+        const TOTAL         = 1025;
+
+        const GENERATIONS = [
+            { label: 'All',      start: 1,   end: 1025 },
+            { label: 'Gen I',    start: 1,   end: 151  },
+            { label: 'Gen II',   start: 152, end: 251  },
+            { label: 'Gen III',  start: 252, end: 386  },
+            { label: 'Gen IV',   start: 387, end: 493  },
+            { label: 'Gen V',    start: 494, end: 649  },
+            { label: 'Gen VI',   start: 650, end: 721  },
+            { label: 'Gen VII',  start: 722, end: 809  },
+            { label: 'Gen VIII', start: 810, end: 905  },
+            { label: 'Gen IX',   start: 906, end: 1025 },
+        ];
+
+        const TYPE_COLORS = {
+            normal: '#A8A878', fire: '#F08030', water: '#6890F0',
+            electric: '#F8D030', grass: '#78C850', ice: '#98D8D8',
+            fighting: '#C03028', poison: '#A040A0', ground: '#E0C068',
+            flying: '#A890F0', psychic: '#F85888', bug: '#A8B820',
+            rock: '#B8A038', ghost: '#705898', dragon: '#7038F8',
+            dark: '#705848', steel: '#B8B8D0', fairy: '#EE99AC',
+        };
+
+        const TYPE_ICONS = {
+            normal: '⚪', fire: '🔥', water: '💧', electric: '⚡',
+            grass: '🌿', ice: '❄️', fighting: '🥊', poison: '☠️',
+            ground: '🌍', flying: '🦅', psychic: '🔮', bug: '🐛',
+            rock: '🪨', ghost: '👻', dragon: '🐉', dark: '🌑',
+            steel: '⚙️', fairy: '✨',
+        };
+
+        const STAT_COLORS = {
+            'hp': '#FF5959', 'attack': '#F5AC78', 'defense': '#FAE078',
+            'special-attack': '#9DB7F5', 'special-defense': '#A7DB8D', 'speed': '#FA92B2',
+        };
+
+        const STAT_LABELS = {
+            'hp': 'HP', 'attack': 'ATK', 'defense': 'DEF',
+            'special-attack': 'SP.ATK', 'special-defense': 'SP.DEF', 'speed': 'SPD',
+        };
+
+        // Special Pokémon name mappings (PokéAPI uses lowercase-hyphenated)
+        const SPECIAL_NAMES = {
+            'nidoran-f': 'Nidoran♀', 'nidoran-m': 'Nidoran♂',
+            'mr-mime': 'Mr. Mime', 'farfetch-d': "Farfetch'd",
+            'ho-oh': 'Ho-Oh', 'mime-jr': 'Mime Jr.',
+            'porygon-z': 'Porygon-Z', 'mr-rime': 'Mr. Rime',
+            'type-null': 'Type: Null', 'jangmo-o': 'Jangmo-o',
+            'hakamo-o': 'Hakamo-o', 'kommo-o': 'Kommo-o',
+            'tapu-koko': 'Tapu Koko', 'tapu-lele': 'Tapu Lele',
+            'tapu-bulu': 'Tapu Bulu', 'tapu-fini': 'Tapu Fini',
+            'flabebe': 'Flabébé',
+            'great-tusk': 'Great Tusk', 'scream-tail': 'Scream Tail',
+            'brute-bonnet': 'Brute Bonnet', 'flutter-mane': 'Flutter Mane',
+            'slither-wing': 'Slither Wing', 'sandy-shocks': 'Sandy Shocks',
+            'iron-treads': 'Iron Treads', 'iron-bundle': 'Iron Bundle',
+            'iron-hands': 'Iron Hands', 'iron-jugulis': 'Iron Jugulis',
+            'iron-moth': 'Iron Moth', 'iron-thorns': 'Iron Thorns',
+            'wo-chien': 'Wo-Chien', 'chien-pao': 'Chien-Pao',
+            'ting-lu': 'Ting-Lu', 'chi-yu': 'Chi-Yu',
+            'roaring-moon': 'Roaring Moon', 'iron-valiant': 'Iron Valiant',
+            'walking-wake': 'Walking Wake', 'iron-leaves': 'Iron Leaves',
+        };
+
+        // ── State ──────────────────────────────────────────────────
+        let allPokemon    = [];
+        let seenPokemon   = {};
+        let favPokemon    = {};
+        let currentPmon   = null;
+        let searchQuery   = '';
+        let selectedGen   = 0;
+        let db            = null;
+
+        // ── Helpers ────────────────────────────────────────────────
+        function formatName(raw) {
+            if (SPECIAL_NAMES[raw]) return SPECIAL_NAMES[raw];
+            return raw.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+        }
+
+        function spriteUrl(id) {
+            return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`;
+        }
+
+        function artworkUrl(id) {
+            return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
+        }
+
+        function padId(id) {
+            return '#' + String(id).padStart(4, '0');
+        }
+
+        // ── Firebase init ──────────────────────────────────────────
+        try {
+            if (firebaseConfig.apiKey !== 'YOUR_API_KEY') {
+                firebase.initializeApp(firebaseConfig);
+                db = firebase.database();
+            }
+        } catch(e) {
+            console.warn('Firebase not configured — using localStorage fallback.');
+        }
+
+        // ── Persistence ────────────────────────────────────────────
+        function loadUserData() {
+            if (db) {
+                db.ref('nora/seen').on('value', snap => {
+                    seenPokemon = snap.val() || {};
+                    renderGrid();
+                    updateSeenCounter();
+                });
+                db.ref('nora/favorites').on('value', snap => {
+                    favPokemon = snap.val() || {};
+                    renderGrid();
+                });
+            } else {
+                try {
+                    const s = localStorage.getItem('noraSeenPokemon');
+                    const f = localStorage.getItem('noraFavPokemon');
+                    if (s) seenPokemon = JSON.parse(s);
+                    if (f) favPokemon  = JSON.parse(f);
+                } catch(e) {}
+            }
+        }
+
+        function persistSeen() {
+            if (db) {
+                db.ref('nora/seen').set(seenPokemon);
+            } else {
+                localStorage.setItem('noraSeenPokemon', JSON.stringify(seenPokemon));
+            }
+        }
+
+        function persistFav() {
+            if (db) {
+                db.ref('nora/favorites').set(favPokemon);
+            } else {
+                localStorage.setItem('noraFavPokemon', JSON.stringify(favPokemon));
+            }
+        }
+
+        // ── Data loading ───────────────────────────────────────────
+        async function init() {
+            // Try cache first
+            try {
+                const raw = localStorage.getItem(CACHE_KEY);
+                if (raw) {
+                    const { data, ts } = JSON.parse(raw);
+                    if (Date.now() - ts < CACHE_EXPIRY) {
+                        allPokemon = data;
+                        hideLoading();
+                        loadUserData();
+                        buildGenFilters();
+                        renderGrid();
+                        return;
+                    }
+                }
+            } catch(e) {}
+
+            // Fetch from PokéAPI
+            showLoading('Loading Pokémon data…');
+            allPokemon = [];
+            const BATCH = 50;
+
+            for (let start = 1; start <= TOTAL; start += BATCH) {
+                const end = Math.min(start + BATCH - 1, TOTAL);
+                const ids = [];
+                for (let i = start; i <= end; i++) ids.push(i);
+                const results = await Promise.all(ids.map(fetchOne));
+                allPokemon.push(...results.filter(Boolean));
+                updateProgress(end / TOTAL, end);
+            }
+
+            allPokemon.sort((a, b) => a.id - b.id);
+
+            try {
+                localStorage.setItem(CACHE_KEY, JSON.stringify({ data: allPokemon, ts: Date.now() }));
+            } catch(e) {
+                console.warn('Cache write failed (storage full?):', e);
+            }
+
+            hideLoading();
+            loadUserData();
+            buildGenFilters();
+            renderGrid();
+        }
+
+        async function fetchOne(id) {
+            try {
+                const res = await fetch(`https://pokeapi.co/api/v2/pokemon/${id}`);
+                if (!res.ok) return null;
+                const d = await res.json();
+                return {
+                    id:    d.id,
+                    name:  formatName(d.name),
+                    raw:   d.name,
+                    types: d.types.map(t => t.type.name),
+                    stats: d.stats.map(s => ({ name: s.stat.name, val: s.base_stat })),
+                    ht:    d.height,
+                    wt:    d.weight,
+                };
+            } catch(e) {
+                console.warn(`Skipping #${id}:`, e);
+                return null;
+            }
+        }
+
+        // ── Loading UI ─────────────────────────────────────────────
+        function showLoading(msg) {
+            document.getElementById('progressText').textContent = msg || '';
+            document.getElementById('loadingOverlay').style.display = 'flex';
+            document.getElementById('loadingOverlay').style.opacity  = '1';
+        }
+
+        function hideLoading() {
+            const el = document.getElementById('loadingOverlay');
+            el.style.transition = 'opacity 0.5s';
+            el.style.opacity = '0';
+            setTimeout(() => { el.style.display = 'none'; }, 520);
+        }
+
+        function updateProgress(fraction, count) {
+            document.getElementById('progressFill').style.width = (fraction * 100) + '%';
+            document.getElementById('progressText').textContent =
+                `${count} / ${TOTAL} Pokémon loaded`;
+        }
+
+        // ── Generation filter buttons ──────────────────────────────
+        function buildGenFilters() {
+            document.getElementById('genFilters').innerHTML = GENERATIONS.map((g, i) =>
+                `<button class="gen-btn ${i === 0 ? 'active' : ''}" onclick="selectGen(${i})">${g.label}</button>`
+            ).join('');
+        }
+
+        function selectGen(i) {
+            selectedGen = i;
+            document.querySelectorAll('.gen-btn').forEach((b, j) =>
+                b.classList.toggle('active', i === j)
+            );
+            renderGrid();
+        }
+
+        // ── Search ─────────────────────────────────────────────────
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('searchInput').addEventListener('input', function() {
+                searchQuery = this.value.trim();
+                renderGrid();
+            });
+        });
+
+        function clearSearch() {
+            document.getElementById('searchInput').value = '';
+            searchQuery = '';
+            renderGrid();
+        }
+
+        // ── Filtering + sorting ────────────────────────────────────
+        function getFiltered() {
+            const g = GENERATIONS[selectedGen];
+            let list = allPokemon.filter(p => p.id >= g.start && p.id <= g.end);
+
+            if (searchQuery) {
+                const q = searchQuery.toLowerCase().replace(/^#/, '');
+                list = list.filter(p =>
+                    p.name.toLowerCase().includes(q) ||
+                    String(p.id) === q ||
+                    String(p.id).padStart(4, '0') === q
+                );
+            }
+
+            // Sort: favorites first → seen next → then by id
+            return list.sort((a, b) => {
+                const af = favPokemon[a.id]  ? 1 : 0;
+                const bf = favPokemon[b.id]  ? 1 : 0;
+                if (af !== bf) return bf - af;
+                const as = seenPokemon[a.id] ? 1 : 0;
+                const bs = seenPokemon[b.id] ? 1 : 0;
+                if (as !== bs) return bs - as;
+                return a.id - b.id;
+            });
+        }
+
+        // ── Grid rendering ─────────────────────────────────────────
+        function renderGrid() {
+            const grid = document.getElementById('pokemonGrid');
+            const list = getFiltered();
+
+            if (list.length === 0) {
+                grid.innerHTML = '<div class="no-results">No Pokémon found</div>';
+            } else {
+                grid.innerHTML = list.map(cardHTML).join('');
+            }
+
+            updateSeenCounter();
+        }
+
+        function cardHTML(p) {
+            const seen = seenPokemon[p.id] ? 'seen' : '';
+            const fav  = favPokemon[p.id]  ? 'favorite' : '';
+            return `
+                <div class="pokemon-card ${seen} ${fav}" onclick="openModal(${p.id})">
+                    <div class="pokemon-number">${padId(p.id)}</div>
+                    <img
+                        src="${spriteUrl(p.id)}"
+                        alt="${p.name}"
+                        loading="lazy"
+                        onerror="this.onerror=null;this.src='${artworkUrl(p.id)}'"
+                    />
+                    <div class="pokemon-name">${p.name}</div>
+                </div>`;
+        }
+
+        function updateSeenCounter() {
+            const total = allPokemon.length || TOTAL;
+            const seen  = Object.values(seenPokemon).filter(Boolean).length;
+            document.getElementById('seenCounter').innerHTML = `${seen} / ${total}<br>seen`;
+        }
+
+        // ── Modal ──────────────────────────────────────────────────
+        async function openModal(id) {
+            const p = allPokemon.find(x => x.id === id);
+            if (!p) return;
+            currentPmon = p;
+
+            // Static content
+            const img = document.getElementById('modalImg');
+            img.src = spriteUrl(p.id);
+            img.onerror = () => { img.onerror = null; img.src = artworkUrl(p.id); };
+            img.alt = p.name;
+
+            document.getElementById('modalNumber').textContent = padId(p.id);
+            document.getElementById('modalName').textContent   = p.name;
+
+            document.getElementById('modalTypes').innerHTML = p.types.map(t => `
+                <span class="type-badge" style="background:${TYPE_COLORS[t] || '#888'}">
+                    <span>${TYPE_ICONS[t] || ''}</span>
+                    ${t.charAt(0).toUpperCase() + t.slice(1)}
+                </span>`).join('');
+
+            refreshModalButtons();
+
+            // Show modal
+            document.getElementById('modal').classList.add('active');
+            document.body.style.overflow = 'hidden';
+
+            // Async details
+            document.getElementById('modalDetails').innerHTML =
+                '<div class="modal-loading">Loading details…</div>';
+
+            let html = buildStatsHTML(p.stats);
+
+            try {
+                const specRes  = await fetch(`https://pokeapi.co/api/v2/pokemon-species/${p.id}`);
+                const species  = await specRes.json();
+
+                // Description
+                const entry = species.flavor_text_entries.find(e => e.language.name === 'en');
+                if (entry) {
+                    html += buildDescHTML(entry.flavor_text.replace(/[\f\n\r]/g, ' ').replace(/\s+/g, ' ').trim());
+                }
+
+                // Evolution chain
+                if (species.evolution_chain?.url) {
+                    const evoRes  = await fetch(species.evolution_chain.url);
+                    const evoData = await evoRes.json();
+                    const stages  = flattenChain(evoData.chain);
+                    if (stages.length > 1) html += buildEvoHTML(stages);
+                }
+            } catch(e) {
+                console.warn('Species fetch failed:', e);
+            }
+
+            document.getElementById('modalDetails').innerHTML = html;
+        }
+
+        function refreshModalButtons() {
+            if (!currentPmon) return;
+            const id = currentPmon.id;
+
+            // Favorite star
+            const favBtn = document.getElementById('favBtn');
+            if (favPokemon[id]) {
+                favBtn.textContent = '⭐';
+                favBtn.classList.add('active');
+            } else {
+                favBtn.textContent = '☆';
+                favBtn.classList.remove('active');
+            }
+
+            // Seen checkbox
+            const cb    = document.getElementById('seenCheckbox');
+            const label = document.getElementById('seenLabel');
+            if (seenPokemon[id]) {
+                cb.classList.add('checked');
+                label.textContent = 'Seen!';
+            } else {
+                cb.classList.remove('checked');
+                label.textContent = 'Mark as Seen';
+            }
+        }
+
+        function closeModal() {
+            document.getElementById('modal').classList.remove('active');
+            document.body.style.overflow = '';
+            currentPmon = null;
+        }
+
+        function handleModalBackdrop(e) {
+            if (e.target === document.getElementById('modal')) closeModal();
+        }
+
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape') closeModal();
+        });
+
+        // ── Toggle seen / favorite ─────────────────────────────────
+        function toggleSeen() {
+            if (!currentPmon) return;
+            const id = currentPmon.id;
+            seenPokemon[id] = !seenPokemon[id];
+            if (!seenPokemon[id]) delete seenPokemon[id];
+            persistSeen();
+            refreshModalButtons();
+            renderGrid();
+        }
+
+        function toggleFavorite() {
+            if (!currentPmon) return;
+            const id = currentPmon.id;
+            favPokemon[id] = !favPokemon[id];
+            if (!favPokemon[id]) delete favPokemon[id];
+            persistFav();
+            refreshModalButtons();
+            renderGrid();
+        }
+
+        // ── Stats HTML ─────────────────────────────────────────────
+        function buildStatsHTML(stats) {
+            if (!stats?.length) return '';
+            return `
+                <div class="modal-section">
+                    <div class="section-title">Base Stats</div>
+                    <div class="stats-grid">
+                        ${stats.map(s => {
+                            const pct   = Math.min((s.val / 255) * 100, 100).toFixed(1);
+                            const color = STAT_COLORS[s.name] || '#4db8ff';
+                            const label = STAT_LABELS[s.name] || s.name;
+                            return `
+                                <div class="stat-row">
+                                    <div class="stat-name">${label}</div>
+                                    <div class="stat-value">${s.val}</div>
+                                    <div class="stat-bar-bg">
+                                        <div class="stat-bar-fill" style="width:${pct}%;background:${color}"></div>
+                                    </div>
+                                </div>`;
+                        }).join('')}
+                    </div>
+                </div>`;
+        }
+
+        // ── Description HTML ───────────────────────────────────────
+        function buildDescHTML(text) {
+            return `
+                <div class="modal-section">
+                    <div class="section-title">Pokédex Entry</div>
+                    <div class="pokemon-description"><p>${text}</p></div>
+                </div>`;
+        }
+
+        // ── Evolution chain ────────────────────────────────────────
+        function flattenChain(node, depth = 0, stages = []) {
+            const url = node.species.url;
+            const id  = parseInt(url.split('/').filter(Boolean).pop());
+            if (!stages[depth]) stages[depth] = [];
+            stages[depth].push({ id, name: formatName(node.species.name) });
+            node.evolves_to.forEach(next => flattenChain(next, depth + 1, stages));
+            return stages;
+        }
+
+        function buildEvoHTML(stages) {
+            return `
+                <div class="modal-section">
+                    <div class="section-title">Evolution Chain</div>
+                    <div class="evolution-chain">
+                        ${stages.map((group, i) => `
+                            ${i > 0 ? '<div class="evolution-arrow">→</div>' : ''}
+                            <div class="evolution-group">
+                                ${group.map(p => {
+                                    const isSeen = seenPokemon[p.id] ? 'seen' : '';
+                                    return `
+                                        <div class="evolution-stage ${isSeen}" onclick="openModal(${p.id})">
+                                            <img src="${spriteUrl(p.id)}" alt="${p.name}"
+                                                 onerror="this.onerror=null;this.src='${artworkUrl(p.id)}'"/>
+                                            <div class="evolution-stage-name">${p.name}</div>
+                                        </div>`;
+                                }).join('')}
+                            </div>`
+                        ).join('')}
+                    </div>
+                </div>`;
+        }
+
+        // ── Kick it off ────────────────────────────────────────────
+        init();
+    </script>
+</body>
+</html>
